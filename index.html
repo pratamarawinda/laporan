@@ -15,6 +15,9 @@ header small{opacity:.8}
 .saldo{font-size:30px;font-weight:700;letter-spacing:-.5px;margin:2px 0 6px}
 .mm{display:flex;gap:18px;font-size:13px;opacity:.9}
 main{padding:14px;max-width:760px;margin:0 auto}
+.kts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.kts div{background:rgba(255,255,255,.13);border-radius:8px;padding:8px;font-size:11px;line-height:1.3}
+.kts b{display:block;font-size:14px;margin-top:2px}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px)}
 nav button{flex:1;border:0;background:none;color:var(--mu);padding:12px 4px;font:inherit;font-size:13px;font-weight:600}
 nav button.on{color:var(--ac);box-shadow:inset 0 3px 0 var(--ac)}
@@ -45,7 +48,7 @@ h3{margin:0 0 8px;font-size:16px}
 </style>
 </head>
 <body>
-<header><small>Kas RT</small><div class="saldo" id="saldo">Rp0</div><div class="mm"><span id="hm"></span><span id="hk"></span></div></header>
+<header><small>Kas RT</small><div class="saldo" id="saldo">Rp0</div><div class="mm"><span id="hm"></span><span id="hk"></span></div><div class="kts" id="kts"></div></header>
 <main id="main"></main>
 <nav id="nav"></nav>
 <script>
@@ -64,6 +67,43 @@ function kats(t){S.kat=S.kat||{masuk:[],keluar:[]};return (t==='masuk'?KM:KK).co
 function fillKat(sel){$('f_kat').innerHTML=kats(ft).map(function(k){return '<option>'+esc(k)+'</option>'}).join('')+'<option value="__add__">+ Tambah kategori baru…</option>';if(sel)$('f_kat').value=sel}
 var tab='cek',year=new Date().getFullYear(),ft='masuk',rm=today().slice(0,7);
 var TABS=[['cek','Checklist'],['cat','Catat'],['war','Warga'],['lap','Laporan']];
+var DEFKT=[{id:'komplek',nama:'Iuran Komplek',porsi:35000},{id:'rt',nama:'Iuran RT',porsi:10000},{id:'sosial',nama:'Dana Sosial',porsi:25000}];
+function oneBag(id,nom){var b={};b[id]=nom;return b}
+function splitNom(nom){
+  var tot=S.kantong.reduce(function(a,k){return a+k.porsi},0),b={},used=0,n=S.kantong.length;
+  if(!tot)return oneBag(S.kantong[0].id,nom);
+  S.kantong.forEach(function(k,i){var v=i===n-1?nom-used:Math.round(nom*k.porsi/tot);b[k.id]=v;used+=v});
+  return b;
+}
+function ensure(){
+  if(!Array.isArray(S.warga))S.warga=[];
+  if(!Array.isArray(S.trx))S.trx=[];
+  if(!Array.isArray(S.kantong)||!S.kantong.length)S.kantong=JSON.parse(JSON.stringify(DEFKT));
+  var ch=false;
+  S.trx.forEach(function(t){if(!t.bag){ch=true;t.bag=(t.tipe==='masuk'&&t.wid)?splitNom(t.nom):oneBag(S.kantong[0].id,t.nom)}});
+  if(ch)save();
+}
+function ktSum(list,id,tipe){return list.filter(function(t){return t.tipe===tipe}).reduce(function(a,t){return a+((t.bag&&t.bag[id])||0)},0)}
+function ktSaldo(id,list){return ktSum(list,id,'masuk')-ktSum(list,id,'keluar')}
+function ktName(id){var k=S.kantong.find(function(x){return x.id===id});return k?k.nama:id}
+function ktLabel(t){var ks=Object.keys(t.bag||{});return ks.length>1?'Dibagi ke '+ks.length+' kantong':(ks.length?ktName(ks[0]):'')}
+function vKt(){
+  var tot=S.kantong.reduce(function(a,k){return a+k.porsi},0);
+  return '<h3>Kantong iuran</h3><div class="card">'+S.kantong.map(function(k){return '<div class="li"><div><b>'+esc(k.nama)+'</b><br><span class="mu">Porsi '+rp(k.porsi)+' per warga per bulan</span></div><button class="del" style="color:var(--tx)" onclick="editKt(\''+k.id+'\')">ubah</button></div>'}).join('')+'<p class="mu" style="margin:10px 0 0">Total porsi '+rp(tot)+'. Iuran warga dibagi sesuai perbandingan porsi ini. Perubahan hanya berlaku untuk pembayaran berikutnya.</p></div>';
+}
+function editKt(id){
+  var k=S.kantong.find(function(x){return x.id===id}),n=prompt('Nama kantong:',k.nama);
+  if(n===null)return;n=n.trim();if(!n)return alert('Nama tidak boleh kosong.');
+  var p=prompt('Porsi per warga per bulan untuk "'+n+'" (Rp):',k.porsi);
+  if(p===null)return;p=parseInt(p,10);if(isNaN(p)||p<0)return alert('Nominal tidak valid.');
+  k.nama=n;k.porsi=p;save();render();
+}
+function splitHint(){
+  var el=$('f_split');if(!el)return;
+  var iur=ft==='masuk'&&$('f_kat').value==='Iuran warga',nom=parseInt($('f_nom').value,10);
+  if(!iur||!nom){el.textContent='';return}
+  var b=splitNom(nom);el.textContent='Dibagi otomatis: '+S.kantong.map(function(k){return k.nama+' '+rp(b[k.id])}).join(', ');
+}
 
 function sum(arr,tipe){return arr.filter(function(t){return t.tipe===tipe}).reduce(function(a,t){return a+t.nom},0)}
 function render(){
@@ -71,6 +111,7 @@ function render(){
   $('saldo').textContent=rp(sum(S.trx,'masuk')-sum(S.trx,'keluar'));
   $('hm').textContent='Masuk bulan ini '+rp(sum(bt,'masuk'));
   $('hk').textContent='Keluar '+rp(sum(bt,'keluar'));
+  $('kts').innerHTML=S.kantong.map(function(k){return '<div>'+esc(k.nama)+'<b>'+rp(ktSaldo(k.id,S.trx))+'</b></div>'}).join('');
   $('nav').innerHTML=TABS.map(function(t){return '<button class="'+(tab===t[0]?'on':'')+'" onclick="tab=\''+t[0]+'\';render()">'+t[1]+'</button>'}).join('');
   $('main').innerHTML={cek:vCek,cat:vCat,war:vWar,lap:vLap}[tab]();
   if(tab==='cat')setTipe(ft,true);
@@ -98,7 +139,7 @@ function vCek(){
 function tog(wid,ym){
   var w=S.warga.find(function(x){return x.id===wid}),i=S.trx.findIndex(function(t){return t.wid===wid&&t.ym===ym});
   if(i>=0){if(!confirm('Batalkan iuran '+w.nama+' bulan '+ym+'? Catatan pemasukannya ikut terhapus.'))return;S.trx.splice(i,1)}
-  else S.trx.push({id:uid(),tgl:today(),tipe:'masuk',kat:'Iuran warga',nom:w.iuran,cat:'Iuran '+ym,wid:wid,wn:w.nama,ym:ym});
+  else S.trx.push({id:uid(),tgl:today(),tipe:'masuk',kat:'Iuran warga',nom:w.iuran,cat:'Iuran '+ym,wid:wid,wn:w.nama,ym:ym,bag:splitNom(w.iuran)});
   save();render();
 }
 
@@ -110,11 +151,12 @@ function vCat(){
   '<label>Kategori</label><select id="f_kat" onchange="katChg()"></select>'+
   '<div id="f_iur"><label>Warga</label><select id="f_w" onchange="wChg()">'+S.warga.map(function(w){return '<option value="'+w.id+'">'+esc(w.nama)+' ('+esc(w.blok)+')</option>'}).join('')+'</select>'+
   '<label>Untuk bulan</label><input type="month" id="f_ym" value="'+today().slice(0,7)+'"></div>'+
-  '<label>Nominal (Rp)</label><input type="number" inputmode="numeric" id="f_nom" placeholder="0">'+
+  '<label>Nominal (Rp)</label><input type="number" inputmode="numeric" id="f_nom" placeholder="0" oninput="splitHint()"><div id="f_split" class="mu" style="margin-top:6px"></div>'+
+  '<div id="f_kt"><label>Kantong dana</label><select id="f_ktsel">'+S.kantong.map(function(k){return '<option value="'+k.id+'">'+esc(k.nama)+'</option>'}).join('')+'</select></div>'+
   '<label>Catatan (opsional)</label><input id="f_cat">'+
   '<button class="pri" onclick="addTrx()">Simpan transaksi</button></div>'+
   '<h3>Transaksi terakhir</h3><div class="card">'+(recent.length?recent.map(function(t){
-    return '<div class="li"><div><b>'+esc(t.kat)+(t.wn?' · '+esc(t.wn):'')+'</b><br><span class="mu">'+t.tgl+(t.cat?' · '+esc(t.cat):'')+'</span></div><div><div class="amt '+(t.tipe==='masuk'?'gr':'rd')+'">'+(t.tipe==='masuk'?'+':'−')+rp(t.nom)+'</div><button class="del" onclick="delTrx(\''+t.id+'\')">hapus</button></div></div>';
+    return '<div class="li"><div><b>'+esc(t.kat)+(t.wn?' · '+esc(t.wn):'')+'</b><br><span class="mu">'+t.tgl+(t.cat?' · '+esc(t.cat):'')+'<br>'+esc(ktLabel(t))+'</span></div><div><div class="amt '+(t.tipe==='masuk'?'gr':'rd')+'">'+(t.tipe==='masuk'?'+':'−')+rp(t.nom)+'</div><button class="del" onclick="delTrx(\''+t.id+'\')">hapus</button></div></div>';
   }).join(''):'<span class="mu">Belum ada transaksi.</span>')+'</div>';
 }
 function setTipe(t,keep){
@@ -130,9 +172,10 @@ function katChg(){
   }
   var iur=ft==='masuk'&&$('f_kat').value==='Iuran warga';
   $('f_iur').style.display=iur?'block':'none';
-  if(iur)wChg();
+  $('f_kt').style.display=iur?'none':'block';
+  if(iur)wChg();else splitHint();
 }
-function wChg(){var w=S.warga.find(function(x){return x.id===$('f_w').value});if(w)$('f_nom').value=w.iuran}
+function wChg(){var w=S.warga.find(function(x){return x.id===$('f_w').value});if(w)$('f_nom').value=w.iuran;splitHint()}
 function addTrx(){
   var nom=parseInt($('f_nom').value,10),tgl=$('f_tgl').value,kat=$('f_kat').value;
   if(!nom||nom<=0)return alert('Isi nominal dulu.');
@@ -146,6 +189,10 @@ function addTrx(){
     t.wid=w.id;t.wn=w.nama;t.ym=ym;
     if(!t.cat)t.cat='Iuran '+ym;
   }
+  if(!t.bag){
+    var kid=$('f_ktsel').value;t.bag=oneBag(kid,nom);
+    if(ft==='keluar'){var sd=ktSaldo(kid,S.trx);if(nom>sd&&!confirm('Saldo '+ktName(kid)+' hanya '+rp(sd)+'. Pengeluaran ini bikin saldonya minus. Tetap simpan?'))return}
+  }
   S.trx.push(t);save();render();
 }
 function delTrx(id){
@@ -155,7 +202,7 @@ function delTrx(id){
 
 /* WARGA */
 function vWar(){
-  return '<div class="card"><h3>Tambah warga</h3><label>Nama</label><input id="w_n"><label>Blok / nomor rumah</label><input id="w_b" placeholder="contoh: A3/12">'+
+  return vKt()+'<div class="card"><h3>Tambah warga</h3><label>Nama</label><input id="w_n"><label>Blok / nomor rumah</label><input id="w_b" placeholder="contoh: A3/12">'+
   '<label>Iuran per bulan (Rp)</label><input type="number" inputmode="numeric" id="w_i" placeholder="contoh: 50000">'+
   '<label>No. HP (opsional)</label><input id="w_h" inputmode="tel"><button class="pri" onclick="addW()">Tambah warga</button></div>'+
   '<h3>Daftar warga ('+S.warga.length+')</h3><div class="card">'+(S.warga.length?S.warga.map(function(w){
@@ -193,12 +240,15 @@ function genLap(){
   var bt=S.trx.filter(function(t){return t.tgl.slice(0,7)===m}).sort(function(a,b){return a.tgl.localeCompare(b.tgl)});
   var awal=sum(S.trx.filter(function(t){return t.tgl.slice(0,7)<m}),'masuk')-sum(S.trx.filter(function(t){return t.tgl.slice(0,7)<m}),'keluar');
   var mi=bt.filter(function(t){return t.tipe==='masuk'}),ke=bt.filter(function(t){return t.tipe==='keluar'});
-  var line=function(t){return '- '+t.tgl.slice(8)+'/'+t.tgl.slice(5,7)+' '+t.kat+(t.wn?' ('+t.wn+')':'')+(t.cat&&!t.wn?' - '+t.cat:'')+': '+rp(t.nom)};
+  var line=function(t){return '- '+t.tgl.slice(8)+'/'+t.tgl.slice(5,7)+' '+t.kat+(t.wn?' ('+t.wn+')':'')+(t.cat&&!t.wn?' - '+t.cat:'')+(t.wid?'':' ['+ktLabel(t)+']')+': '+rp(t.nom)};
   var blm=S.warga.filter(function(w){return !S.trx.some(function(t){return t.wid===w.id&&t.ym===m})});
   var x='*LAPORAN KAS RT*\nPeriode: '+BLNF[+m.slice(5)-1]+' '+m.slice(0,4)+'\n\nSaldo awal: '+rp(awal)+
   '\n\n*Pemasukan: '+rp(sum(bt,'masuk'))+'*\n'+(mi.length?mi.map(line).join('\n'):'- (tidak ada)')+
   '\n\n*Pengeluaran: '+rp(sum(bt,'keluar'))+'*\n'+(ke.length?ke.map(line).join('\n'):'- (tidak ada)')+
   '\n\n*Saldo akhir: '+rp(awal+sum(bt,'masuk')-sum(bt,'keluar'))+'*';
+  var prev=S.trx.filter(function(t){return t.tgl.slice(0,7)<m});
+  x+='\n\n*Rincian per kantong*';
+  S.kantong.forEach(function(k){var a=ktSaldo(k.id,prev),mi2=ktSum(bt,k.id,'masuk'),ke2=ktSum(bt,k.id,'keluar');x+='\n*'+k.nama+'*\nAwal '+rp(a)+' | Masuk '+rp(mi2)+' | Keluar '+rp(ke2)+' | Akhir '+rp(a+mi2-ke2)});
   if(S.warga.length)x+='\n\nBelum bayar iuran bulan ini ('+blm.length+'):\n'+(blm.length?blm.map(function(w){return '- '+w.nama+' ('+w.blok+')'}).join('\n'):'- semua sudah bayar');
   x+='\n\nTerima kasih atas partisipasinya.';
   el.value=x;
@@ -214,7 +264,7 @@ function dl(name,text,type){
 function exportJSON(){dl('backup-kas-rt-'+today()+'.json',JSON.stringify(S),'application/json')}
 function exportCSV(){
   var q=function(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"'};
-  var rows=[['Tanggal','Tipe','Kategori','Nominal','Warga','Catatan']].concat(S.trx.slice().sort(function(a,b){return a.tgl.localeCompare(b.tgl)}).map(function(t){return [t.tgl,t.tipe==='masuk'?'Pemasukan':'Pengeluaran',t.kat,t.nom,t.wn||'',t.cat||'']}));
+  var rows=[['Tanggal','Tipe','Kategori','Nominal','Warga','Catatan','Kantong']].concat(S.trx.slice().sort(function(a,b){return a.tgl.localeCompare(b.tgl)}).map(function(t){return [t.tgl,t.tipe==='masuk'?'Pemasukan':'Pengeluaran',t.kat,t.nom,t.wn||'',t.cat||'',Object.keys(t.bag||{}).map(function(id){return ktName(id)+' '+t.bag[id]}).join('; ')]}));
   dl('kas-rt-'+today()+'.csv','\ufeff'+rows.map(function(r){return r.map(q).join(',')}).join('\n'),'text/csv');
 }
 function importJSON(inp){
@@ -225,12 +275,12 @@ function importJSON(inp){
       var d=JSON.parse(rd.result);
       if(!Array.isArray(d.warga)||!Array.isArray(d.trx))throw 0;
       if(!confirm('Import akan MENGGANTI semua data di perangkat ini ('+d.warga.length+' warga, '+d.trx.length+' transaksi). Lanjut?'))return;
-      S=d;save();render();alert('Data berhasil di-import.');
+      S=d;ensure();save();render();alert('Data berhasil di-import.');
     }catch(e){alert('File backup tidak valid.')}
   };
   rd.readAsText(f);inp.value='';
 }
-render();
+ensure();render();
 </script>
 </body>
 </html>
