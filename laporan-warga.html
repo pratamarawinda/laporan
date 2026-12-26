@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1f5c45">
+<title>Laporan Kas RT</title>
+<style>
+:root{--bg:#eef1ec;--card:#fff;--tx:#18211c;--mu:#66726b;--ac:#1f5c45;--acb:#d9ece2;--rd:#b3372b;--bd:#d9ded8;--hd:#1f5c45;--hdt:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#121714;--card:#1b231e;--tx:#e9eeea;--mu:#93a099;--ac:#5cc197;--acb:#21402f;--rd:#ee8a7e;--bd:#2a342e;--hd:#16352a;--hdt:#e9eeea}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:var(--hd);color:var(--hdt);padding:calc(14px + env(safe-area-inset-top,0px)) 16px 16px}
+header small{opacity:.85}
+.saldo{font-size:30px;font-weight:700;letter-spacing:-.5px;margin:2px 0 4px}
+.kts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.kts div{background:rgba(255,255,255,.13);border-radius:8px;padding:8px;font-size:11px;line-height:1.3}
+.kts b{display:block;font-size:14px;margin-top:2px}
+main{padding:14px;max-width:760px;margin:0 auto 30px}
+h3{margin:18px 0 8px;font-size:16px}
+.row{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.sm{background:none;border:1px solid var(--bd);color:var(--tx);border-radius:8px;padding:4px 12px;font-size:18px;cursor:pointer}
+.sc{overflow-x:auto;border:1px solid var(--bd);border-radius:10px;background:var(--card)}
+table{border-collapse:collapse;width:100%}
+th,td{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:center;font-size:12px}
+th.s,td.s{position:sticky;left:0;background:var(--card);text-align:left;min-width:130px;padding-left:10px;border-right:1px solid var(--bd)}
+td.c{min-width:38px;height:40px;font-size:18px}
+td.ok{background:var(--acb);color:var(--ac);font-weight:700}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:4px 14px}
+.li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--bd)}
+.li:last-child{border:0}
+.mu{color:var(--mu);font-size:13px}.rd{color:var(--rd)}.gr{color:var(--ac)}.amt{font-weight:700;white-space:nowrap}
+</style>
+</head>
+<body>
+<header><small>Laporan Kas RT</small><div class="saldo" id="tot">Rp0</div><div class="mu" style="color:inherit;opacity:.85" id="upd">Memuat data…</div><div class="kts" id="kts"></div></header>
+<main id="m"></main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getFirestore,doc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app=initializeApp({apiKey:"AIzaSyC98tSVk0DvlNAA7LmGTXSAikkOnCrYsb8",authDomain:"kas-rt-27398.firebaseapp.com",projectId:"kas-rt-27398",storageBucket:"kas-rt-27398.firebasestorage.app",messagingSenderId:"372894187160",appId:"1:372894187160:web:67c1f60ff733ce7faf9aed"});
+const db=getFirestore(app);
+const $=function(i){return document.getElementById(i)};
+const rp=function(n){return 'Rp'+Number(n||0).toLocaleString('id-ID')};
+const esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+const fd=function(t){return t.slice(8)+'/'+t.slice(5,7)+'/'+t.slice(0,4)};
+const BLN=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const BLNF=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+let P=null,year=new Date().getFullYear();
+window.setY=function(d){year+=d;draw()};
+function draw(){
+  if(!P)return;
+  $('tot').textContent=rp(P.tot);
+  $('upd').textContent='Total saldo kas · diperbarui '+new Date(P.u).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'});
+  $('kts').innerHTML=P.kt.map(function(k){return '<div>'+esc(k.n)+'<b>'+rp(k.s)+'</b></div>'}).join('');
+  let h='<h3>Status iuran</h3><div class="row"><button class="sm" onclick="setY(-1)">‹</button><b>'+year+'</b><button class="sm" onclick="setY(1)">›</button></div><div class="sc"><table><tr><th class="s">Warga</th>'+BLN.map(function(b){return '<th>'+b+'</th>'}).join('')+'</tr>';
+  P.w.forEach(function(w){
+    h+='<tr><td class="s"><b>'+esc(w.n)+'</b><br><span class="mu">'+esc(w.r)+'</span></td>'+BLN.map(function(_,i){
+      const ok=w.p.indexOf(year+'-'+String(i+1).padStart(2,'0'))>=0;
+      return '<td class="c'+(ok?' ok':'')+'">'+(ok?'✓':'')+'</td>';
+    }).join('')+'</tr>';
+  });
+  h+='</table></div><h3>Ringkasan per bulan</h3><div class="sc"><table><tr><th class="s">Bulan</th><th>Masuk</th><th>Keluar</th><th>Saldo</th></tr>'+
+  P.bulan.slice().reverse().map(function(b){return '<tr><td class="s">'+BLNF[+b.m.slice(5)-1]+' '+b.m.slice(0,4)+'</td><td class="gr">'+rp(b.mi)+'</td><td class="rd">'+rp(b.ke)+'</td><td><b>'+rp(b.s)+'</b></td></tr>'}).join('')+'</table></div>'+
+  '<h3>Pengeluaran terbaru</h3><div class="card">'+(P.keluar.length?P.keluar.map(function(t){
+    return '<div class="li"><div><b>'+esc(t.k)+'</b><br><span class="mu">'+fd(t.t)+(t.c?' · '+esc(t.c):'')+' · '+esc(t.b)+'</span></div><div class="amt rd">−'+rp(t.n)+'</div></div>';
+  }).join(''):'<p class="mu">Belum ada pengeluaran.</p>')+'</div>';
+  $('m').innerHTML=h;
+}
+onSnapshot(doc(db,'kas','publik'),function(s){
+  if(!s.exists()){$('upd').textContent='Laporan belum tersedia.';return}
+  try{P=JSON.parse(s.data().json);draw()}catch(e){$('upd').textContent='Data laporan tidak terbaca.'}
+},function(){$('upd').textContent='Gagal memuat laporan. Coba refresh halaman.'});
+</script>
+</body>
+</html>

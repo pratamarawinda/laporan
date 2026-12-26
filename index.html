@@ -45,16 +45,22 @@ td.c.ok{background:var(--acb);color:var(--ac);font-weight:700}
 .li:last-child{border:0}
 .amt{font-weight:700;white-space:nowrap;text-align:right}
 h3{margin:0 0 8px;font-size:16px}
+#gate{position:fixed;inset:0;background:var(--bg);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px}
+.gbox{width:100%;max-width:360px;margin:0}
 </style>
 </head>
 <body>
-<header><small>Kas RT</small><div class="saldo" id="saldo">Rp0</div><div class="mm"><span id="hm"></span><span id="hk"></span></div><div class="kts" id="kts"></div></header>
+<header><small>Kas RT · <span id="sync">memuat…</span> · <a href="#" id="lo" style="color:inherit">Keluar</a></small><div class="saldo" id="saldo">Rp0</div><div class="mm"><span id="hm"></span><span id="hk"></span></div><div class="kts" id="kts"></div></header>
 <main id="main"></main>
 <nav id="nav"></nav>
+<div id="gate"><div class="card gbox"><h3>Kas RT</h3><p class="mu">Masuk sebagai admin</p>
+<label>Email</label><input id="g_e" type="email" autocomplete="username">
+<label>Password</label><input id="g_p" type="password" autocomplete="current-password">
+<button class="pri" id="g_b">Masuk</button><p id="g_m" class="rd"></p></div></div>
 <script>
 var K='kasrt_v1',S={warga:[],trx:[]};
 try{var r=localStorage.getItem(K);if(r)S=JSON.parse(r)}catch(e){}
-function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){alert('Gagal menyimpan. Cek apakah browser lu mode private.')}}
+function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}if(window.cloudSave)cloudSave()}
 var $=function(i){return document.getElementById(i)};
 var rp=function(n){return 'Rp'+Number(n||0).toLocaleString('id-ID')};
 var uid=function(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)};
@@ -206,7 +212,7 @@ function vWar(){
   '<label>Iuran per bulan (Rp)</label><input type="number" inputmode="numeric" id="w_i" placeholder="contoh: 50000">'+
   '<label>No. HP (opsional)</label><input id="w_h" inputmode="tel"><button class="pri" onclick="addW()">Tambah warga</button></div>'+
   '<h3>Daftar warga ('+S.warga.length+')</h3><div class="card">'+(S.warga.length?S.warga.map(function(w){
-    return '<div class="li"><div><b>'+esc(w.nama)+'</b><br><span class="mu">'+esc(w.blok)+(w.hp?' · '+esc(w.hp):'')+'<br>Iuran '+rp(w.iuran)+'/bln</span></div><div><button class="del" style="color:var(--tx)" onclick="editW(\''+w.id+'\')">ubah iuran</button><br><button class="del" onclick="delW(\''+w.id+'\')">hapus</button></div></div>';
+    return '<div class="li"><div><b>'+esc(w.nama)+'</b><br><span class="mu">'+esc(w.blok)+(w.hp?' · '+esc(w.hp):'')+'<br>Iuran '+rp(w.iuran)+'/bln</span></div><div><button class="del" style="color:var(--tx)" onclick="editW(\''+w.id+'\')">ubah iuran</button> <button class="del" style="color:var(--tx)" onclick="editN(\''+w.id+'\')">ubah data</button><br><button class="del" onclick="delW(\''+w.id+'\')">hapus</button></div></div>';
   }).join(''):'<span class="mu">Belum ada warga.</span>')+'</div>';
 }
 function addW(){
@@ -219,6 +225,15 @@ function editW(id){
   var w=S.warga.find(function(x){return x.id===id}),v=prompt('Iuran baru per bulan untuk '+w.nama+' (Rp):',w.iuran);
   if(v===null)return;v=parseInt(v,10);if(!v||v<0)return alert('Nominal tidak valid.');
   w.iuran=v;save();render();
+}
+function editN(id){
+  var w=S.warga.find(function(x){return x.id===id}),n=prompt('Nama warga:',w.nama);
+  if(n===null)return;n=n.trim();if(!n)return alert('Nama tidak boleh kosong.');
+  var b=prompt('Blok / nomor rumah:',w.blok);if(b===null)return;
+  var h=prompt('No. HP (boleh kosong):',w.hp||'');if(h===null)return;
+  var old=w.nama;w.nama=n;w.blok=b.trim();w.hp=h.trim();
+  if(old!==n&&confirm('Ganti nama juga di riwayat transaksi lama?\nOK = semua riwayat "'+old+'" jadi "'+n+'" (cocok kalau cuma salah ketik).\nBatal = riwayat tetap pakai nama lama (cocok kalau penghuninya ganti).'))S.trx.forEach(function(t){if(t.wid===id)t.wn=n});
+  save();render();
 }
 function delW(id){
   var w=S.warga.find(function(x){return x.id===id});
@@ -281,6 +296,64 @@ function importJSON(inp){
   rd.readAsText(f);inp.value='';
 }
 ensure();render();
+</script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const app=initializeApp({apiKey:"AIzaSyC98tSVk0DvlNAA7LmGTXSAikkOnCrYsb8",authDomain:"kas-rt-27398.firebaseapp.com",projectId:"kas-rt-27398",storageBucket:"kas-rt-27398.firebasestorage.app",messagingSenderId:"372894187160",appId:"1:372894187160:web:67c1f60ff733ce7faf9aed"});
+const auth=getAuth(app),db=getFirestore(app),A=doc(db,'kas','admin'),P=doc(db,'kas','publik'),DK=K+'_dirty';
+let ready=false,timer=null;
+const st=function(t){$('sync').textContent=t};
+function buildPublic(){
+  const paid={};S.trx.forEach(function(t){if(t.wid&&t.ym)(paid[t.wid]=paid[t.wid]||[]).push(t.ym)});
+  const ms=Array.from(new Set(S.trx.map(function(t){return t.tgl.slice(0,7)}))).sort();let run=0;
+  const bulan=ms.map(function(m){const l=S.trx.filter(function(t){return t.tgl.slice(0,7)===m}),mi=sum(l,'masuk'),ke=sum(l,'keluar');run+=mi-ke;return {m:m,mi:mi,ke:ke,s:run}});
+  const keluar=S.trx.filter(function(t){return t.tipe==='keluar'}).sort(function(a,b){return b.tgl.localeCompare(a.tgl)}).slice(0,40).map(function(t){return {t:t.tgl,k:t.kat,c:t.kat==='Bansos'?'':(t.cat||''),n:t.nom,b:ktLabel(t)}});
+  return {u:Date.now(),tot:sum(S.trx,'masuk')-sum(S.trx,'keluar'),kt:S.kantong.map(function(k){return {n:k.nama,s:ktSaldo(k.id,S.trx)}}),w:S.warga.map(function(w){return {n:w.nama,r:w.blok,p:paid[w.id]||[]}}),bulan:bulan,keluar:keluar};
+}
+async function push(){
+  try{
+    const now=Date.now();
+    await setDoc(A,{json:JSON.stringify(S),updated:now});
+    await setDoc(P,{json:JSON.stringify(buildPublic()),updated:now});
+    try{localStorage.removeItem(DK)}catch(e){}
+    st('✓ tersimpan di cloud');
+  }catch(e){
+    console.error(e);st('✗ gagal simpan');
+    alert('Gagal menyimpan ke cloud ('+(e.code||e.message)+'). Data masih aman di browser ini, coba simpan lagi nanti.');
+  }
+}
+window.cloudSave=function(){
+  try{localStorage.setItem(DK,'1')}catch(e){}
+  if(!ready)return;
+  st('menyimpan…');clearTimeout(timer);timer=setTimeout(push,400);
+};
+$('g_b').onclick=async function(){
+  $('g_m').textContent='';
+  try{await signInWithEmailAndPassword(auth,$('g_e').value.trim(),$('g_p').value)}
+  catch(e){$('g_m').textContent='Email atau password salah, atau tidak ada koneksi internet.'}
+};
+$('g_p').addEventListener('keydown',function(e){if(e.key==='Enter')$('g_b').click()});
+$('lo').onclick=function(e){e.preventDefault();signOut(auth).then(function(){location.reload()})};
+onAuthStateChanged(auth,async function(u){
+  if(!u){ready=false;$('gate').style.display='flex';st('belum masuk');return}
+  $('gate').style.display='none';st('memuat…');
+  try{
+    const snap=await getDoc(A);let dirty=false;
+    try{dirty=localStorage.getItem(DK)==='1'}catch(e){}
+    if(snap.exists()){
+      if(dirty&&confirm('Ada perubahan di browser ini yang belum terkirim ke cloud.\nOK = kirim perubahan ini ke cloud.\nBatal = pakai data dari cloud (perubahan di browser ini dibuang).')){ready=true;await push();return}
+      window.S=JSON.parse(snap.data().json);ensure();
+      try{localStorage.setItem(K,JSON.stringify(S));localStorage.removeItem(DK)}catch(e){}
+      ready=true;render();st('✓ data cloud dimuat');
+    }else{
+      ready=true;
+      if(S.warga.length&&confirm('Cloud masih kosong.\nOK = kirim data yang ada di browser ini ke cloud.\nBatal = biarkan kosong, lalu pakai Laporan > Import backup.'))await push();
+      else st('cloud kosong, silakan import backup');
+    }
+  }catch(e){console.error(e);st('✗ gagal memuat');alert('Gagal memuat data cloud ('+(e.code||e.message)+'). Cek koneksi internet dan aturan keamanan Firestore.')}
+});
 </script>
 </body>
 </html>
