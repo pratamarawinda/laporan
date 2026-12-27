@@ -87,7 +87,9 @@ function ensure(){
   if(!Array.isArray(S.kantong)||!S.kantong.length)S.kantong=JSON.parse(JSON.stringify(DEFKT));
   var ch=false;
   S.trx.forEach(function(t){if(!t.bag){ch=true;t.bag=(t.tipe==='masuk'&&t.wid)?splitNom(t.nom):oneBag(S.kantong[0].id,t.nom)}});
+  S.trx.forEach(function(t){if(t.kat==='Iuran warga'&&t.wid&&t.bag&&Object.keys(t.bag).length===1&&S.kantong.length>1){t.bag=splitNom(t.nom);ch=true}});
   if(ch)save();
+  return ch;
 }
 function ktSum(list,id,tipe){return list.filter(function(t){return t.tipe===tipe}).reduce(function(a,t){return a+((t.bag&&t.bag[id])||0)},0)}
 function ktSaldo(id,list){return ktSum(list,id,'masuk')-ktSum(list,id,'keluar')}
@@ -108,7 +110,7 @@ function splitHint(){
   var el=$('f_split');if(!el)return;
   var iur=ft==='masuk'&&$('f_kat').value==='Iuran warga',nom=parseInt($('f_nom').value,10);
   if(!iur||!nom){el.textContent='';return}
-  var b=splitNom(nom);el.textContent='Dibagi otomatis: '+S.kantong.map(function(k){return k.nama+' '+rp(b[k.id])}).join(', ');
+  var n=Math.max(1,parseInt($('f_n').value,10)||1),per=Math.floor(nom/n),b=splitNom(per);el.textContent=(n>1?n+' bulan x '+rp(per)+'. ':'')+'Dibagi otomatis per bulan: '+S.kantong.map(function(k){return k.nama+' '+rp(b[k.id])}).join(', ');
 }
 
 function sum(arr,tipe){return arr.filter(function(t){return t.tipe===tipe}).reduce(function(a,t){return a+t.nom},0)}
@@ -156,7 +158,7 @@ function vCat(){
   '<label>Tanggal</label><input type="date" id="f_tgl" value="'+today()+'">'+
   '<label>Kategori</label><select id="f_kat" onchange="katChg()"></select>'+
   '<div id="f_iur"><label>Warga</label><select id="f_w" onchange="wChg()">'+S.warga.map(function(w){return '<option value="'+w.id+'">'+esc(w.nama)+' ('+esc(w.blok)+')</option>'}).join('')+'</select>'+
-  '<label>Untuk bulan</label><input type="month" id="f_ym" value="'+today().slice(0,7)+'"></div>'+
+  '<label>Untuk bulan</label><input type="month" id="f_ym" value="'+today().slice(0,7)+'"><label>Jumlah bulan yang dibayar</label><input type="number" id="f_n" value="1" min="1" max="36" inputmode="numeric" oninput="nChg()"></div>'+
   '<label>Nominal (Rp)</label><input type="number" inputmode="numeric" id="f_nom" placeholder="0" oninput="splitHint()"><div id="f_split" class="mu" style="margin-top:6px"></div>'+
   '<div id="f_kt"><label>Kantong dana</label><select id="f_ktsel">'+S.kantong.map(function(k){return '<option value="'+k.id+'">'+esc(k.nama)+'</option>'}).join('')+'</select></div>'+
   '<label>Catatan (opsional)</label><input id="f_cat">'+
@@ -181,19 +183,24 @@ function katChg(){
   $('f_kt').style.display=iur?'none':'block';
   if(iur)wChg();else splitHint();
 }
-function wChg(){var w=S.warga.find(function(x){return x.id===$('f_w').value});if(w)$('f_nom').value=w.iuran;splitHint()}
+function wChg(){var w=S.warga.find(function(x){return x.id===$('f_w').value});if(w)$('f_nom').value=w.iuran*Math.max(1,parseInt($('f_n').value,10)||1);splitHint()}
+function nChg(){wChg()}
 function addTrx(){
   var nom=parseInt($('f_nom').value,10),tgl=$('f_tgl').value,kat=$('f_kat').value;
   if(!nom||nom<=0)return alert('Isi nominal dulu.');
   if(!tgl)return alert('Isi tanggal dulu.');
   var t={id:uid(),tgl:tgl,tipe:ft,kat:kat,nom:nom,cat:$('f_cat').value.trim()};
   if(ft==='masuk'&&kat==='Iuran warga'){
-    var w=S.warga.find(function(x){return x.id===$('f_w').value}),ym=$('f_ym').value;
+    var w=S.warga.find(function(x){return x.id===$('f_w').value}),ym=$('f_ym').value,n=Math.max(1,Math.min(36,parseInt($('f_n').value,10)||1));
     if(!w)return alert('Tambah warga dulu di tab Warga.');
     if(!ym)return alert('Pilih bulan iuran.');
-    if(S.trx.some(function(x){return x.wid===w.id&&x.ym===ym})&&!confirm(w.nama+' sudah tercatat bayar bulan '+ym+'. Tetap simpan?'))return;
-    t.wid=w.id;t.wn=w.nama;t.ym=ym;
-    if(!t.cat)t.cat='Iuran '+ym;
+    var yms=[],yy=+ym.slice(0,4),mm=+ym.slice(5,7);
+    for(var i=0;i<n;i++){yms.push(yy+'-'+String(mm).padStart(2,'0'));mm++;if(mm>12){mm=1;yy++}}
+    var dup=yms.filter(function(q){return S.trx.some(function(x){return x.wid===w.id&&x.ym===q})});
+    if(dup.length&&!confirm(w.nama+' sudah tercatat bayar untuk: '+dup.join(', ')+'. Tetap simpan?'))return;
+    var base=Math.floor(nom/n),cc=$('f_cat').value.trim();
+    yms.forEach(function(q,i){var a=i===n-1?nom-base*(n-1):base;S.trx.push({id:uid(),tgl:tgl,tipe:'masuk',kat:kat,nom:a,cat:cc?cc+' ('+q+')':'Iuran '+q,wid:w.id,wn:w.nama,ym:q,bag:splitNom(a)})});
+    save();render();return;
   }
   if(!t.bag){
     var kid=$('f_ktsel').value;t.bag=oneBag(kid,nom);
@@ -344,9 +351,9 @@ onAuthStateChanged(auth,async function(u){
     try{dirty=localStorage.getItem(DK)==='1'}catch(e){}
     if(snap.exists()){
       if(dirty&&confirm('Ada perubahan di browser ini yang belum terkirim ke cloud.\nOK = kirim perubahan ini ke cloud.\nBatal = pakai data dari cloud (perubahan di browser ini dibuang).')){ready=true;await push();return}
-      window.S=JSON.parse(snap.data().json);ensure();
+      window.S=JSON.parse(snap.data().json);const fx=ensure();
       try{localStorage.setItem(K,JSON.stringify(S));localStorage.removeItem(DK)}catch(e){}
-      ready=true;render();st('✓ data cloud dimuat');
+      ready=true;render();if(fx)await push();else st('✓ data cloud dimuat');
     }else{
       ready=true;
       if(S.warga.length&&confirm('Cloud masih kosong.\nOK = kirim data yang ada di browser ini ke cloud.\nBatal = biarkan kosong, lalu pakai Laporan > Import backup.'))await push();
