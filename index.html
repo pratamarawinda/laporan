@@ -71,7 +71,7 @@ var BLNF=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','Se
 var KM=['Iuran warga','Donasi'],KK=['Gaji satpam','Kebersihan','Listrik/air pos','Perbaikan','Acara/kegiatan'];
 function kats(t){S.kat=S.kat||{masuk:[],keluar:[]};return (t==='masuk'?KM:KK).concat(S.kat[t]||[],['Lainnya'])}
 function fillKat(sel){$('f_kat').innerHTML=kats(ft).map(function(k){return '<option>'+esc(k)+'</option>'}).join('')+'<option value="__add__">+ Tambah kategori baru…</option>';if(sel)$('f_kat').value=sel}
-var tab='cek',year=new Date().getFullYear(),ft='masuk',rm=today().slice(0,7);
+var tab='cek',year=new Date().getFullYear(),ft='masuk',rm=today().slice(0,7),lm='';
 var TABS=[['cek','Checklist'],['cat','Catat'],['war','Warga'],['lap','Laporan']];
 var DEFKT=[{id:'komplek',nama:'Iuran Komplek',porsi:35000},{id:'rt',nama:'Iuran RT',porsi:10000},{id:'sosial',nama:'Dana Sosial',porsi:25000}];
 function oneBag(id,nom){var b={};b[id]=nom;return b}
@@ -153,17 +153,17 @@ function tog(wid,ym){
 
 /* CATAT */
 function vCat(){
-  var recent=S.trx.slice().sort(function(a,b){return b.tgl.localeCompare(a.tgl)||0}).slice(0,30);
+  var recent=S.trx.filter(function(t){return !lm||t.tgl.slice(0,7)===lm}).sort(function(a,b){return b.tgl.localeCompare(a.tgl)||0});if(!lm)recent=recent.slice(0,30);
   return '<div class="card"><div class="seg"><button id="tm" onclick="setTipe(\'masuk\')">Pemasukan</button><button id="tk" onclick="setTipe(\'keluar\')">Pengeluaran</button></div>'+
   '<label>Tanggal</label><input type="date" id="f_tgl" value="'+today()+'">'+
   '<label>Kategori</label><select id="f_kat" onchange="katChg()"></select>'+
   '<div id="f_iur"><label>Warga</label><select id="f_w" onchange="wChg()">'+S.warga.map(function(w){return '<option value="'+w.id+'">'+esc(w.nama)+' ('+esc(w.blok)+')</option>'}).join('')+'</select>'+
-  '<label>Untuk bulan</label><input type="month" id="f_ym" value="'+today().slice(0,7)+'"><label>Jumlah bulan yang dibayar</label><input type="number" id="f_n" value="1" min="1" max="36" inputmode="numeric" oninput="nChg()"></div>'+
+  '<label>Untuk bulan</label><input type="month" id="f_ym" value="'+today().slice(0,7)+'"><label>Jumlah bulan yang dibayar</label><input type="number" id="f_n" value="1" min="1" max="36" inputmode="numeric" oninput="nChg()"><label style="display:flex;gap:8px;align-items:center;color:var(--tx)"><input type="checkbox" id="f_cic" style="width:auto"> Cicilan: belum lunas, jangan dicentang dulu</label></div>'+
   '<label>Nominal (Rp)</label><input type="number" inputmode="numeric" id="f_nom" placeholder="0" oninput="splitHint()"><div id="f_split" class="mu" style="margin-top:6px"></div>'+
   '<div id="f_kt"><label>Kantong dana</label><select id="f_ktsel">'+S.kantong.map(function(k){return '<option value="'+k.id+'">'+esc(k.nama)+'</option>'}).join('')+'</select></div>'+
   '<label>Catatan (opsional)</label><input id="f_cat">'+
   '<button class="pri" onclick="addTrx()">Simpan transaksi</button></div>'+
-  '<h3>Transaksi terakhir</h3><div class="card">'+(recent.length?recent.map(function(t){
+  '<h3>'+(lm?'Transaksi bulan '+lm:'Transaksi terakhir')+'</h3><label>Lihat per bulan (kosongkan = 30 terakhir)</label><input type="month" id="f_lm" value="'+lm+'" onchange="lm=this.value;render()" style="margin-bottom:10px"><div class="card">'+(recent.length?recent.map(function(t){
     return '<div class="li"><div><b>'+esc(t.kat)+(t.wn?' · '+esc(t.wn):'')+'</b><br><span class="mu">'+t.tgl+(t.cat?' · '+esc(t.cat):'')+'<br>'+esc(ktLabel(t))+'</span></div><div><div class="amt '+(t.tipe==='masuk'?'gr':'rd')+'">'+(t.tipe==='masuk'?'+':'−')+rp(t.nom)+'</div><button class="del" onclick="delTrx(\''+t.id+'\')">hapus</button></div></div>';
   }).join(''):'<span class="mu">Belum ada transaksi.</span>')+'</div>';
 }
@@ -194,6 +194,12 @@ function addTrx(){
     var w=S.warga.find(function(x){return x.id===$('f_w').value}),ym=$('f_ym').value,n=Math.max(1,Math.min(36,parseInt($('f_n').value,10)||1));
     if(!w)return alert('Tambah warga dulu di tab Warga.');
     if(!ym)return alert('Pilih bulan iuran.');
+    if($('f_cic').checked){
+      if(n>1)return alert('Cicilan hanya untuk 1 bulan. Isi Jumlah bulan = 1.');
+      var c2=$('f_cat').value.trim();
+      S.trx.push({id:uid(),tgl:tgl,tipe:'masuk',kat:kat,nom:nom,cat:'Cicilan iuran '+ym+(c2?' - '+c2:''),wid:w.id,wn:w.nama,bag:splitNom(nom)});
+      save();render();return;
+    }
     var yms=[],yy=+ym.slice(0,4),mm=+ym.slice(5,7);
     for(var i=0;i<n;i++){yms.push(yy+'-'+String(mm).padStart(2,'0'));mm++;if(mm>12){mm=1;yy++}}
     var dup=yms.filter(function(q){return S.trx.some(function(x){return x.wid===w.id&&x.ym===q})});
